@@ -1,0 +1,63 @@
+# Environment & secrets
+.env
+.env.local
+.env*.local
+**/.env
+**/.env.*
+*.env
+*.env.*
+.envrc
+*.key
+*.pem
+*.p12
+*.pfx
+*.cer
+*.crt
+*.der
+*.keystore
+*.secret
+*.secrets
+*.wallet
+secrets.*
+
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Build outputs
+build/
+dist/
+out/
+.next/
+**/.next/
+.turbo/
+**/.turbo/
+.vercel/
+**/.vercel/
+coverage/
+.nyc_output/
+.cache/
+*.tsbuildinfo
+*.eslintcache
+
+# Foundry
+contracts/cache/
+contracts/out/
+contracts/broadcast/
+contracts/lib/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
