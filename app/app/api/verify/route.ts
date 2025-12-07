@@ -1,7 +1,5 @@
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { GoogleGenAI } from "@google/genai";
 import { NextResponse } from "next/server";
-
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || "");
 
 export async function POST(req: Request) {
     try {
@@ -17,7 +15,7 @@ export async function POST(req: Request) {
         const buffer = Buffer.from(arrayBuffer);
         const base64Image = buffer.toString("base64");
 
-        const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
+        const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
         const prompt = `
       You are the official Judge AI for 'Proof-of-Dokhu', a protocol that verifies human fandom (Otaku) activities.
@@ -41,28 +39,47 @@ export async function POST(req: Request) {
       }
     `;
 
-        const result = await model.generateContent([
-            prompt,
-            {
-                inlineData: {
-                    data: base64Image,
-                    mimeType: file.type,
-                },
-            },
-        ]);
+        const response = await ai.models.generateContent({
+            model: "gemini-2.5-flash",
+            contents: [
+                {
+                    role: "user",
+                    parts: [
+                        { text: prompt },
+                        { inlineData: { mimeType: file.type, data: base64Image } }
+                    ]
+                }
+            ],
+            config: {
+                responseMimeType: "application/json",
+            }
+        });
 
-        const responseText = result.response.text();
-        const cleanJson = responseText.replace(/```json/g, "").replace(/```/g, "").trim();
+        // Handle both function and property access for text
+        let responseText: string;
+        if (typeof response.text === 'function') {
+            responseText = response.text();
+        } else if (typeof response.text === 'string') {
+            responseText = response.text;
+        } else {
+            // Fallback for unexpected structure
+            responseText = JSON.stringify(response);
+        }
+
+        // Remove markdown code blocks if present
+        let cleanJson = responseText.replace(/```json/g, "").replace(/```/g, "").trim();
 
         try {
             const verification = JSON.parse(cleanJson);
             return NextResponse.json(verification);
         } catch (e) {
             console.error("JSON Parse Error:", responseText);
+
+            // Fallback if JSON parsing fails but we have text
             return NextResponse.json({
                 verified: false,
                 score: 0,
-                reason: "AI 판독 불가: 응답 형식이 올바르지 않습니다."
+                reason: "AI 응답 분석 실패. 다시 시도해주세요."
             });
         }
 

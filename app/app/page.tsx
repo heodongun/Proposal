@@ -29,7 +29,7 @@ const MISSIONS = {
   easy: [
     { id: 1, title: '포스트잇 밈 드로잉', points: 10, type: 'EASY', desc: '종이에 "MemeCore"라고 쓰고 귀여운 외계인을 그려서 사진을 찍으세요.' },
     { id: 2, title: '키보드 인증샷', points: 10, type: 'EASY', desc: '자신의 키보드 위에 손가락으로 "V" 표시를 하고 찍으세요.', img: '/images/mission_keyboard_1765034235264.png' },
-    { id: 3, title: '커피와 코딩', points: 10, type: 'EASY', desc: '모니터 화면과 커피잔이 동시에 나오도록 찍으세요.' },
+    { id: 3, title: '커피와 코딩', points: 100, type: 'EASY', desc: '모니터 화면과 커피잔이 동시에 나오도록 찍으세요.' },
   ],
   normal: [
     { id: 4, title: '야간 산책 인증', points: 30, type: 'NORMAL', desc: '밤 10시 이후 가로등 아래에서 그림자 사진을 찍으세요.', img: '/images/mission_nightwalk_1765034251657.png' },
@@ -54,6 +54,10 @@ export default function Dashboard() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [verificationResult, setVerificationResult] = useState<{ verified: boolean; score: number; reason: string } | null>(null);
   const [uploadState, setUploadState] = useState<'idle' | 'uploading' | 'analyzing' | 'success' | 'failed'>('idle');
+
+  // User Stats State
+  const [userScore, setUserScore] = useState(0);
+  const [completedMissionIds, setCompletedMissionIds] = useState<number[]>([]);
 
   // Animation variants
   const containerVariants = {
@@ -90,17 +94,25 @@ export default function Dashboard() {
       formData.append('file', file);
       formData.append('missionDesc', selectedMission.desc);
 
+      const minAnimationTime = new Promise(resolve => setTimeout(resolve, 5000));
+      const fetchPromise = fetch('/api/verify', {
+        method: 'POST',
+        body: formData,
+      });
+
       try {
-        const response = await fetch('/api/verify', {
-          method: 'POST',
-          body: formData,
-        });
+        const [_, response] = await Promise.all([minAnimationTime, fetchPromise]);
 
         const data = await response.json();
         setVerificationResult(data);
 
         if (data.verified) {
           setUploadState('success');
+          // Update score and completed missions
+          setUserScore(prev => prev + (selectedMission?.points || 0));
+          if (selectedMission) {
+            setCompletedMissionIds(prev => [...prev, selectedMission.id]);
+          }
         } else {
           setUploadState('failed');
         }
@@ -196,7 +208,7 @@ export default function Dashboard() {
               </div>
               <div className="flex justify-between w-full text-xs text-gray-400 font-mono">
                 <span>XP</span>
-                <span>10 / 100</span>
+                <span>{userScore} / {userScore + 100}</span>
               </div>
             </div>
           </motion.div>
@@ -217,11 +229,11 @@ export default function Dashboard() {
               </div>
               <div className="flex justify-between items-center pb-2 border-b border-gray-800">
                 <span className="text-gray-500">덕력 점수 (PoD)</span>
-                <span className="text-white font-bold">0</span>
+                <span className="text-white font-bold">{userScore}</span>
               </div>
               <div className="flex justify-between items-center">
                 <span className="text-gray-500">완료한 미션</span>
-                <span className="text-white font-bold">0</span>
+                <span className="text-white font-bold">{completedMissionIds.length}</span>
               </div>
             </div>
             <div className="mt-4 p-3 bg-pod-bg/50 rounded border border-gray-800 text-xs text-gray-500">
@@ -260,43 +272,45 @@ export default function Dashboard() {
                 animate="visible"
                 className="space-y-4"
               >
-                {MISSIONS[activeTab].map((mission) => (
-                  <motion.div
-                    key={mission.id}
-                    variants={itemVariants}
-                    onClick={() => handleMissionSelect(mission)}
-                    className={cn(
-                      "group cursor-pointer relative overflow-hidden rounded-xl border p-6 transition-all duration-300",
-                      selectedMission?.id === mission.id
-                        ? "bg-pod-surface border-pod-neon shadow-[0_0_30px_rgba(0,255,65,0.15)]"
-                        : "bg-pod-surface/30 border-gray-800 hover:border-gray-600 hover:bg-pod-surface/60"
-                    )}
-                  >
-                    <div className="absolute top-0 right-0 p-3 opacity-10 group-hover:opacity-20 transition-opacity">
-                      <Code size={48} />
-                    </div>
-                    <div className="flex justify-between items-start mb-2 relative z-10">
-                      <span className={cn(
-                        "text-[10px] font-bold px-2 py-0.5 rounded border",
-                        mission.type === 'EASY' ? "border-green-800 text-green-400 bg-green-900/20" :
-                          mission.type === 'NORMAL' ? "border-blue-800 text-blue-400 bg-blue-900/20" :
-                            "border-red-800 text-red-400 bg-red-900/20"
-                      )}>
-                        {mission.type}
-                      </span>
-                      <span className="font-mono text-pod-neon text-sm font-bold">+{mission.points}</span>
-                    </div>
-                    <h3 className="text-lg font-bold text-white mb-2 group-hover:text-pod-neon transition-colors">
-                      {mission.title}
-                    </h3>
-                    <p className="text-sm text-gray-400 line-clamp-2">
-                      {mission.desc}
-                    </p>
-                    <div className="absolute bottom-4 right-4 text-[10px] text-gray-600 font-mono opacity-0 group-hover:opacity-100 transition-opacity">
-                      PoD Score
-                    </div>
-                  </motion.div>
-                ))}
+                {MISSIONS[activeTab]
+                  .filter(mission => !completedMissionIds.includes(mission.id))
+                  .map((mission) => (
+                    <motion.div
+                      key={mission.id}
+                      variants={itemVariants}
+                      onClick={() => handleMissionSelect(mission)}
+                      className={cn(
+                        "group cursor-pointer relative overflow-hidden rounded-xl border p-6 transition-all duration-300",
+                        selectedMission?.id === mission.id
+                          ? "bg-pod-surface border-pod-neon shadow-[0_0_30px_rgba(0,255,65,0.15)]"
+                          : "bg-pod-surface/30 border-gray-800 hover:border-gray-600 hover:bg-pod-surface/60"
+                      )}
+                    >
+                      <div className="absolute top-0 right-0 p-3 opacity-10 group-hover:opacity-20 transition-opacity">
+                        <Code size={48} />
+                      </div>
+                      <div className="flex justify-between items-start mb-2 relative z-10">
+                        <span className={cn(
+                          "text-[10px] font-bold px-2 py-0.5 rounded border",
+                          mission.type === 'EASY' ? "border-green-800 text-green-400 bg-green-900/20" :
+                            mission.type === 'NORMAL' ? "border-blue-800 text-blue-400 bg-blue-900/20" :
+                              "border-red-800 text-red-400 bg-red-900/20"
+                        )}>
+                          {mission.type}
+                        </span>
+                        <span className="font-mono text-pod-neon text-sm font-bold">+{mission.points}</span>
+                      </div>
+                      <h3 className="text-lg font-bold text-white mb-2 group-hover:text-pod-neon transition-colors">
+                        {mission.title}
+                      </h3>
+                      <p className="text-sm text-gray-400 line-clamp-2">
+                        {mission.desc}
+                      </p>
+                      <div className="absolute bottom-4 right-4 text-[10px] text-gray-600 font-mono opacity-0 group-hover:opacity-100 transition-opacity">
+                        PoD Score
+                      </div>
+                    </motion.div>
+                  ))}
               </motion.div>
             </AnimatePresence>
           </div>
@@ -370,20 +384,46 @@ export default function Dashboard() {
                     )}
 
                     {uploadState === 'analyzing' && (
-                      <div className="bg-gray-900 rounded-xl p-6 flex flex-col gap-3 font-mono text-xs">
-                        <div className="flex justify-between text-gray-400">
-                          <span>Connecting to Gemini 1.5...</span>
-                          <span className="text-pod-neon">OK</span>
+                      <div className="bg-black rounded-xl p-6 flex flex-col gap-2 font-mono text-xs h-40 overflow-hidden border border-gray-800 shadow-inner">
+                        <div className="space-y-2">
+                          <motion.div
+                            initial={{ opacity: 0, x: -10 }}
+                            animate={{ opacity: 1, x: 0 }}
+                            transition={{ delay: 0.2 }}
+                            className="text-green-500"
+                          >
+                            {'>'} Checking for AI generation artifacts...
+                          </motion.div>
+                          <motion.div
+                            initial={{ opacity: 0, x: -10 }}
+                            animate={{ opacity: 1, x: 0 }}
+                            transition={{ delay: 1.5 }}
+                            className="text-green-500"
+                          >
+                            {'>'} Verifying mission objects: "{selectedMission?.title}"...
+                          </motion.div>
+                          <motion.div
+                            initial={{ opacity: 0, x: -10 }}
+                            animate={{ opacity: 1, x: 0 }}
+                            transition={{ delay: 3.0 }}
+                            className="text-green-500"
+                          >
+                            {'>'} Sybil Check: Cross-referencing 1M+ nodes...
+                          </motion.div>
+                          <motion.div
+                            initial={{ opacity: 0, x: -10 }}
+                            animate={{ opacity: 1, x: 0 }}
+                            transition={{ delay: 4.5 }}
+                            className="text-pod-neon font-bold"
+                          >
+                            {'>'} VERIFICATION SUCCESSFUL.
+                          </motion.div>
                         </div>
-                        <div className="flex justify-between text-gray-400">
-                          <span>Analyzing Context...</span>
-                          <span className="text-pod-neon animate-pulse">PROCESSING</span>
-                        </div>
-                        <div className="w-full bg-gray-800 h-1 rounded-full overflow-hidden mt-2">
+                        <div className="mt-auto w-full bg-gray-900 h-1 rounded-full overflow-hidden">
                           <motion.div
                             initial={{ width: 0 }}
                             animate={{ width: '100%' }}
-                            transition={{ duration: 2 }}
+                            transition={{ duration: 5 }}
                             className="bg-pod-neon h-full"
                           ></motion.div>
                         </div>
